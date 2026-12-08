@@ -33,6 +33,8 @@ npm start
 | `WORK_SPEED` | `1` | مُضاعِف أقل مدة لكل مهمة فرعية (`0.5` أسرع، `2` أبطأ) |
 | `ADMIN_TOKEN` | — | يسمح بإعادة الضبط على النسخة الأونلاين بهيدر `x-admin-token` (من غيره إعادة الضبط محلية بس) |
 | `DAILY_WRITE_CAP` | `2000` | أقصى عدد تعديلات في اليوم على المكتب كله (حماية لحد Redis المجاني) |
+| `ORCA_WEBHOOK_URL` | — | رابط webhook بوت Orca (بيتبعتله كل مهمة جديدة من الموقع) |
+| `ORCA_WEBHOOK_SECRET` | — | signing secret للـ webhook (Standard Webhooks) |
 | `BRAIN` | `agent` | مين بيفكّر: `agent` أو `gateway` أو `mock` (شوف فوق) |
 | `AI_GATEWAY_MODEL` | `google/gemini-3-flash` | الموديل في وضع `gateway` بس |
 | `DATA_FILE` | `data/office.json` | مكان حفظ الفريق والمهام محليًا |
@@ -98,6 +100,10 @@ url = "https://ai-office-eight-iota.vercel.app/mcp"
 5. المكتب الـ 3D بيتحرك مع كل خطوة: اجتماع، بعدين شغل على المكاتب، بعدين تسليم.
 
 لو مش عايز تستنى، فيه زرار **«كمّلها بالقوالب»** على المهمة.
+
+### ربط Orca (البوتات بتشتغل لوحدها على جهازك)
+
+[Orca](https://github.com/stablyai/orca) بيشغّل بوت على جهازك بالاشتراك بتاعك (Claude Code أو Codex). أول ما تضيف مهمة من الموقع، المكتب بيبعتلها webhook، والبوت بيصحى يشتغل عليها كمدير وفريق، من غير ما تقول لحد. الإعداد خطوة بخطوة في **[docs/ORCA.md](docs/ORCA.md)**، ومتغيراته `ORCA_WEBHOOK_URL` و`ORCA_WEBHOOK_SECRET`.
 
 ### ربط Claude
 

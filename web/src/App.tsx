@@ -26,6 +26,7 @@ function withRefresh(c: OfficeClient, refresh: () => void): OfficeClient {
     assign: after(c.assign),
     fire: after(c.fire),
     finishWithTemplates: after(c.finishWithTemplates),
+    dispatchToOrca: after(c.dispatchToOrca),
     ...(c.reset ? { reset: after(c.reset) } : {}),
   };
 }

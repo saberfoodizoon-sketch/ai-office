@@ -29,9 +29,19 @@ interface Props {
   onFocus?: (employeeId: string) => void;
   /** Finish a waiting task with templates instead of an AI agent. */
   onTemplates?: (taskId: string) => Promise<void>;
+  /** An Orca bot is connected and wakes up for new tasks. */
+  orca?: boolean;
+  onDispatch?: (taskId: string) => Promise<void>;
 }
 
-export function TaskCard({ task, gmName = "المدير", onFocus, onTemplates }: Props) {
+const ORCA_STATUS: Record<string, string> = {
+  queued: "وصلت لـ Orca وفي الطابور",
+  duplicate: "وصلت لـ Orca قبل كده",
+  paused: "البوت في Orca متوقف مؤقتًا",
+  ignored: "Orca تجاهل الطلب (راجع فلتر الـ webhook)",
+};
+
+export function TaskCard({ task, gmName = "المدير", onFocus, onTemplates, orca, onDispatch }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -58,10 +68,16 @@ export function TaskCard({ task, gmName = "المدير", onFocus, onTemplates }
       )}
       {task.status === "waiting" && (
         <div className="waiting">
-          <p>
-            المهمة وصلت لـ {gmName} ومستنية «العقل» اللي هيفكّر فيها. افتح Claude أو ChatGPT أو Codex المتوصّل بالمكتب وقوله:
-          </p>
-          <code className="say">شوف المهام الجديدة في مكتبي الذكي واشتغل عليها</code>
+          {orca || task.dispatch ? (
+            <OrcaState task={task} onDispatch={onDispatch} />
+          ) : (
+            <>
+              <p>
+                المهمة وصلت لـ {gmName} ومستنية «العقل» اللي هيفكّر فيها. افتح Claude أو ChatGPT أو Codex المتوصّل بالمكتب وقوله:
+              </p>
+              <code className="say">شوف المهام الجديدة في مكتبي الذكي واشتغل عليها</code>
+            </>
+          )}
           {onTemplates && (
             <button
               className="ghost small"
@@ -133,5 +149,46 @@ export function TaskCard({ task, gmName = "المدير", onFocus, onTemplates }
         </details>
       )}
     </div>
+  );
+}
+
+/** Where the Orca bot stands for a waiting task, with a retry when it didn't get through. */
+function OrcaState({ task, onDispatch }: { task: TaskView; onDispatch?: (taskId: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const d = task.dispatch;
+  const retry = onDispatch && (!d || !d.ok) && (
+    <button
+      className="ghost small"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await onDispatch(task.id);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "…" : d ? "ابعتها لـ Orca تاني" : "ابعتها لـ Orca"}
+    </button>
+  );
+  if (!d)
+    return (
+      <>
+        <p className="orca orca--pending">🐋 بنبعت المهمة لبوت Orca على جهازك…</p>
+        {retry}
+      </>
+    );
+  if (!d.ok)
+    return (
+      <>
+        <p className="orca orca--err">🐋 مقدرناش نصحّي بوت Orca: {d.error ?? ORCA_STATUS[d.status ?? ""] ?? d.status}</p>
+        {retry}
+      </>
+    );
+  return (
+    <p className="orca orca--ok">
+      🐋 {ORCA_STATUS[d.status ?? "queued"] ?? "وصلت لـ Orca"}. البوت هيبدأ أول ما Orca يكون مفتوح على جهازك، وهتشوفه بيشتغل هنا.
+    </p>
   );
 }

@@ -14,6 +14,8 @@ import { defaultStore, storeName } from "./engine/store.js";
 import { createMcpServer } from "./server/mcp.js";
 import { rateLimit } from "./server/limits.js";
 import { UserError } from "./engine/errors.js";
+import { notifyOrca, orcaConfigured } from "./server/orca.js";
+import type { TaskView } from "./shared/types.js";
 
 const SPEED = Number(process.env.WORK_SPEED ?? 1);
 // Origin the widget is served under (used in its MCP Apps metadata).
@@ -40,6 +42,24 @@ export const office = new Office(
   (p) => waitUntil(p),
   BRAIN === "agent",
 );
+
+// ---- Orca: wake a bot on the user's computer for tasks added in the UI ---------
+const MCP_URL = PUBLIC_ORIGIN ? `${PUBLIC_ORIGIN}/mcp` : undefined;
+console.log(`orca: ${orcaConfigured() ? "connected (webhook)" : "not configured"}`);
+
+async function dispatchTask(taskId: string) {
+  const { view, attempt } = await office.dispatchable(taskId);
+  const r = await notifyOrca(view, MCP_URL, attempt);
+  if (!r.ok) console.error("orca dispatch failed", taskId, r.error ?? r.status);
+  await office.recordDispatch(taskId, { attempt, ok: r.ok, status: r.status, error: r.error });
+  return r;
+}
+
+/** Called for tasks a person created in the UI (not ones an AI created for itself over MCP). */
+function afterUiTask(t: TaskView) {
+  if (office.agentMode && t.mode === "agent" && orcaConfigured())
+    waitUntil(dispatchTask(t.id).catch((e) => console.error("orca dispatch error", e)));
+}
 
 const app = express();
 app.set("trust proxy", true);
@@ -76,9 +96,27 @@ const api = express.Router();
 api.use(express.json({ limit: "64kb" }));
 const writeLimit = rateLimit("writes", 20);
 api.use((req, res, next) => (req.method === "GET" ? next() : writeLimit(req, res, next)));
-api.get("/office", rateLimit("reads", 240), handle(() => office.snapshot()));
+api.get(
+  "/office",
+  rateLimit("reads", 240),
+  handle(async () => ({ ...(await office.snapshot()), integrations: { orca: orcaConfigured() } })),
+);
 api.post("/hire", handle((req) => office.hire(HireBody.parse(req.body ?? {}))));
-api.post("/tasks", handle((req) => office.assign(TaskBody.parse(req.body ?? {}).request)));
+api.post(
+  "/tasks",
+  handle(async (req) => {
+    const t = await office.assign(TaskBody.parse(req.body ?? {}).request);
+    afterUiTask(t);
+    return t;
+  }),
+);
+api.post(
+  "/tasks/:id/dispatch",
+  handle(async (req) => {
+    if (!orcaConfigured()) throw new UserError("Orca مش متوصّل بالمكتب لسه.");
+    return dispatchTask(Id.parse(req.params.id));
+  }),
+);
 api.post("/tasks/:id/templates", handle((req) => office.finishWithTemplates(Id.parse(req.params.id))));
 api.delete("/employees/:id", handle(async (req) => ({ message: await office.fire(Id.parse(req.params.id)) })));
 api.post(
@@ -106,7 +144,11 @@ app.use("/mcp", ((err, _req, res, next) => {
   next();
 }) as express.ErrorRequestHandler);
 app.post("/mcp", async (req, res) => {
-  const server = createMcpServer(office, PUBLIC_ORIGIN);
+  const server = createMcpServer(office, PUBLIC_ORIGIN, {
+    afterUiTask,
+    dispatch: orcaConfigured() ? (id) => dispatchTask(id) : undefined,
+    orca: orcaConfigured(),
+  });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, ...dnsProtection });
   res.on("close", () => {
     transport.close();

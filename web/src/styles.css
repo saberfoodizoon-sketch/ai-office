@@ -286,3 +286,9 @@ section h4 { margin: 4px 0 6px; font-size: 13.5px; }
   :root:not([data-theme="light"]) { --bg: #17181b; }
 }
 :root[data-theme="dark"] { --bg: #17181b; }
+
+/* ---------- Orca dispatch state ---------- */
+.orca { margin: 0; font-size: 13px; line-height: 1.7; }
+.orca--ok { color: var(--ok); }
+.orca--err { color: var(--err); }
+.orca--pending { color: var(--muted); }

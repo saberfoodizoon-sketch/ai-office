@@ -122,7 +122,15 @@ function slimSnapshot(s: OfficeSnapshot) {
   };
 }
 
-export function createMcpServer(office: Office, publicOrigin?: string): McpServer {
+export interface McpHooks {
+  /** A person created a task from the widget: wake the Orca bot for it. */
+  afterUiTask?: (t: TaskView) => void;
+  /** Retry waking the Orca bot for a task. */
+  dispatch?: (taskId: string) => Promise<{ ok: boolean; status?: string; error?: string }>;
+  orca?: boolean;
+}
+
+export function createMcpServer(office: Office, publicOrigin?: string, hooks: McpHooks = {}): McpServer {
   const server = new McpServer(
     { name: "ai-office", version: "0.1.0" },
     {
@@ -201,8 +209,45 @@ export function createMcpServer(office: Office, publicOrigin?: string): McpServe
       _meta: { ui: { resourceUri: WIDGET_URI, visibility: ["app"] } },
     },
     async () => {
-      const s = await office.snapshot();
+      const s = { ...(await office.snapshot()), integrations: { orca: Boolean(hooks.orca) } };
       return { structuredContent: s as unknown as Record<string, unknown>, content: [{ type: "text", text: "ok" }] };
+    },
+  );
+
+  // Widget-only: a person adds a task from the office UI (wakes the Orca bot if connected).
+  registerAppTool(
+    server,
+    "add_task_from_ui",
+    {
+      title: "Add a task from the office UI",
+      description: "Creates a task typed by the user in the office widget. Widget only.",
+      inputSchema: { request: z.string().min(1).max(1000) },
+      outputSchema: { task: taskShape },
+      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URI, visibility: ["app"] } },
+    },
+    async ({ request }: { request: string }) => {
+      const t = await office.assign(request);
+      hooks.afterUiTask?.(t);
+      return { structuredContent: { task: t } as Record<string, unknown>, content: [{ type: "text", text: "ok" }] };
+    },
+  );
+
+  // Widget-only: try waking the Orca bot again for a waiting task.
+  registerAppTool(
+    server,
+    "dispatch_to_orca",
+    {
+      title: "Send a task to Orca again",
+      description: "Retries waking the user's Orca bot for a waiting task. Widget only.",
+      inputSchema: { taskId: z.string() },
+      annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URI, visibility: ["app"] } },
+    },
+    async ({ taskId }: { taskId: string }) => {
+      if (!hooks.dispatch) throw new Error("Orca مش متوصّل بالمكتب لسه.");
+      const r = await hooks.dispatch(taskId);
+      return { structuredContent: r as Record<string, unknown>, content: [{ type: "text", text: r.ok ? "ok" : r.error ?? "failed" }] };
     },
   );
 

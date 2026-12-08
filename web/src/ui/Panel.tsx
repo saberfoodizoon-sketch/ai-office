@@ -54,6 +54,14 @@ export function Panel({ snap, client, tab, setTab, selected, onSelect, notify, o
   const gm = snap.employees.find((e) => e.roleId === "general_manager");
   const hr = snap.employees.find((e) => e.roleId === "hr_manager");
   const active = snap.tasks.filter((t) => t.status !== "done").length;
+  const dispatch = async (taskId: string) => {
+    try {
+      const r = await client.dispatchToOrca(taskId);
+      notify(r.ok ? "اتبعتت لـ Orca" : r.error ?? "Orca مردّش", r.ok ? "ok" : "err");
+    } catch (e) {
+      notify((e as Error).message, "err");
+    }
+  };
   const templates = async (taskId: string) => {
     try {
       await client.finishWithTemplates(taskId);
@@ -83,7 +91,7 @@ export function Panel({ snap, client, tab, setTab, selected, onSelect, notify, o
         {selected ? (
           <EmployeeCard key={selected.id} e={selected} snap={snap} client={client} onClose={() => onSelect(null)} notify={notify} />
         ) : tab === "gm" ? (
-          <GmTab snap={snap} client={client} gm={gm} notify={notify} onFocus={(id) => onSelect(id)} templates={templates} />
+          <GmTab snap={snap} client={client} gm={gm} notify={notify} onFocus={(id) => onSelect(id)} templates={templates} dispatch={dispatch} />
         ) : tab === "hr" ? (
           <HrTab snap={snap} client={client} hr={hr} notify={notify} onSelect={onSelect} />
         ) : tab === "team" ? (
@@ -99,7 +107,7 @@ export function Panel({ snap, client, tab, setTab, selected, onSelect, notify, o
             {snap.tasks.map((t) => (
               <div key={t.id}>
                 <p className="req">«{t.request}»</p>
-                <TaskCard task={t} gmName={gm?.name} onFocus={(id) => onSelect(id)} onTemplates={templates} />
+                <TaskCard task={t} gmName={gm?.name} onFocus={(id) => onSelect(id)} onTemplates={templates} orca={snap.integrations?.orca} onDispatch={dispatch} />
               </div>
             ))}
           </div>
@@ -109,7 +117,7 @@ export function Panel({ snap, client, tab, setTab, selected, onSelect, notify, o
   );
 }
 
-function GmTab({ snap, client, gm, notify, onFocus, templates }: { snap: OfficeSnapshot; client: OfficeClient; gm?: EmployeeView; notify: Props["notify"]; onFocus: (id: string) => void; templates: (id: string) => Promise<void> }) {
+function GmTab({ snap, client, gm, notify, onFocus, templates, dispatch }: { snap: OfficeSnapshot; client: OfficeClient; gm?: EmployeeView; notify: Props["notify"]; onFocus: (id: string) => void; templates: (id: string) => Promise<void>; dispatch: (id: string) => Promise<void> }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -159,7 +167,7 @@ function GmTab({ snap, client, gm, notify, onFocus, templates }: { snap: OfficeS
                     ? "تمام، بقرأ الطلب وبفكّر مين الأنسب لكل جزء…"
                     : `وزّعتها على: ${[...new Set(t.subtasks.map((s) => s.assigneeName))].join("، ")}`}
                 </p>
-                <TaskCard task={t} gmName={gm?.name} onFocus={onFocus} onTemplates={templates} />
+                <TaskCard task={t} gmName={gm?.name} onFocus={onFocus} onTemplates={templates} orca={snap.integrations?.orca} onDispatch={dispatch} />
               </div>
             </div>
           </div>

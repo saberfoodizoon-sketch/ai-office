@@ -8,6 +8,7 @@ import { ROLES } from "../shared/roles.js";
 import { DESK_COUNT } from "../shared/layout.js";
 import type {
   Activity,
+  Dispatch,
   Employee,
   EmployeeView,
   HireInput,
@@ -280,6 +281,22 @@ export class Office {
       t.summaryAt = Date.now();
       return this.viewTask(t, Date.now());
     });
+  }
+
+  /** Records the outcome of waking an external agent for a task (no daily charge: system write). */
+  recordDispatch(taskId: string, d: Omit<Dispatch, "to" | "at">) {
+    return this.write(() => {
+      const t = this.task(taskId);
+      t.dispatch = { to: "orca", at: Date.now(), ...d };
+    });
+  }
+
+  /** Next attempt number for a task, and whether it still needs an agent. */
+  async dispatchable(taskId: string): Promise<{ view: TaskView; attempt: number }> {
+    await this.ready(true);
+    const t = this.task(taskId);
+    if (t.mode !== "agent" || t.summary) throw new UserError("المهمة دي مش مستنية حد يشتغل عليها.");
+    return { view: this.viewTask(t, Date.now()), attempt: (t.dispatch?.attempt ?? 0) + 1 };
   }
 
   /** Finish an agent task with templates (user didn't want to wait for an agent). */
@@ -647,6 +664,7 @@ export class Office {
       error: t.error,
       mode: t.mode ?? "auto",
       agent: t.agent,
+      dispatch: t.dispatch,
     };
   }
 }

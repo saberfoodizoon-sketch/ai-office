@@ -8,6 +8,8 @@ export interface OfficeClient {
   fire(employeeId: string): Promise<string>;
   /** Finish a task that's waiting for an AI agent with built-in templates. */
   finishWithTemplates(taskId: string): Promise<TaskView>;
+  /** Wake the connected Orca bot again for a waiting task. */
+  dispatchToOrca(taskId: string): Promise<{ ok: boolean; status?: string; error?: string }>;
   reset?(): Promise<void>;
   /** Present only where the host supports it (ChatGPT fullscreen). */
   toggleFullscreen?(): Promise<void>;
@@ -28,6 +30,7 @@ export const restClient: OfficeClient = {
   hire: (input) => call("/api/hire", { method: "POST", body: JSON.stringify(input) }),
   assign: (request) => call("/api/tasks", { method: "POST", body: JSON.stringify({ request }) }),
   finishWithTemplates: (id) => call(`/api/tasks/${id}/templates`, { method: "POST" }),
+  dispatchToOrca: (id) => call(`/api/tasks/${id}/dispatch`, { method: "POST" }),
   fire: async (id) => (await call<{ message: string }>(`/api/employees/${id}`, { method: "DELETE" })).message,
   // Reset only exists when running locally; the online office is shared.
   ...(typeof location !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)

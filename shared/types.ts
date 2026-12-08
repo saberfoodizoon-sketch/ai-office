@@ -66,6 +66,17 @@ export interface Task {
   mode?: "agent" | "auto";
   /** Who did the thinking, e.g. "Claude" — shown in the UI. */
   agent?: string;
+  /** Last attempt to wake an external agent (Orca bot) for this task. */
+  dispatch?: Dispatch;
+}
+
+export interface Dispatch {
+  to: "orca";
+  at: number;
+  attempt: number;
+  ok: boolean;
+  status?: string;
+  error?: string;
 }
 
 export interface OfficeData {
@@ -122,6 +133,7 @@ export interface TaskView {
   error?: string;
   mode: "agent" | "auto";
   agent?: string;
+  dispatch?: Dispatch;
 }
 
 export interface OfficeSnapshot {
@@ -129,6 +141,8 @@ export interface OfficeSnapshot {
   employees: EmployeeView[];
   tasks: TaskView[];
   lastHire?: { employeeId: string; at: number; note: string };
+  /** Connected helpers, e.g. an Orca bot that picks up new tasks automatically. */
+  integrations?: { orca: boolean };
 }
 
 export interface HireInput {
